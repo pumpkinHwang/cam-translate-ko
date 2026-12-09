@@ -165,6 +165,12 @@ test('parseVisionJson: JSON 이 아니어도 라벨 형식이면 살린다', () 
   equal(parsed.korean, '감사합니다');
 });
 
+test('parseVisionJson: 번역문이 없으면 빈 문자열로 둔다', () => {
+  const parsed = parseVisionJson('{"english":"Push"}');
+  equal(parsed.english, 'Push');
+  equal(parsed.korean, '');
+});
+
 test('parseVisionJson: 해석 불가면 CamError(VISION_PARSE)', () => {
   let code = '';
   try {
@@ -414,7 +420,7 @@ test('translateFree: MyMemory 한도 초과면 Google 예비 경로로 넘어간
   equal(result.provider, 'google');
 });
 
-test('translateFree: 두 경로 모두 실패하면 CamError', async () => {
+test('translateFree: 두 경로 모두 실패하면 한도/과다 오류를 우선해 알린다', async () => {
   const fetchImpl = async (url) => mockResponse('server error', url.indexOf('mymemory') > 0 ? 429 : 500);
   let code = '';
   try {
@@ -422,7 +428,7 @@ test('translateFree: 두 경로 모두 실패하면 CamError', async () => {
   } catch (err) {
     code = err.code;
   }
-  equal(code, 'HTTP_500');
+  equal(code, 'HTTP_429');
 });
 
 test('translateFree: 빈 문자열은 요청 없이 빈 결과', async () => {

@@ -52,7 +52,7 @@
 | 정확도 | 인쇄된 또렷한 글자에 강함, 손글씨·기울어진 글씨에 약함 | 흐린 사진·손글씨·표·메뉴판에 강함 |
 | 비용 | 무료(MyMemory 하루 글자/단어 한도 있음) | 제공자 요금(이미지 1장, gpt-4o-mini 기준 매우 저렴) |
 | 개인정보 | 무료 번역 API에 **텍스트만** 전송 | 크롭한 **이미지**가 해당 AI 제공자로 전송 |
-| 속도 | 첫 실행 시 영어 데이터 다운로드(수 MB), 이후 수 초 | 보통 2~5초 |
+| 속도 | 첫 실행 시 영어 데이터 약 10MB 다운로드(1회), 이후 수 초 | 보통 2~5초 |
 
 > 무료 번역은 MyMemory의 공개 한도(익명 기준 하루 수천 단어 수준)에 걸릴 수 있습니다. 한도에 걸리면 앱이 자동으로 Google 비공식 엔드포인트를 한 번 더 시도하고, 그래도 안 되면 안내 문구를 보여 줍니다. 긴 문서를 자주 번역한다면 Vision 엔진이 안정적입니다.
 
@@ -176,7 +176,7 @@ cam-translate-ko/
 ├── icon-192.png / icon-512.png / icon-maskable-512.png
 ├── tests/
 │   ├── index.html           # 브라우저에서 여는 테스트 결과 페이지
-│   └── run-tests.js         # 단위 테스트 36개
+│   └── run-tests.js         # 단위 테스트 37개
 ├── package.json
 └── README.md
 ```
@@ -191,6 +191,19 @@ cam-translate-ko/
 python3 -m http.server 8080
 # → http://localhost:8080/tests/index.html
 ```
+
+## 처음 올리기 (GitHub Pages)
+
+1. GitHub에서 **빈 저장소**를 만듭니다: 이름 `cam-translate-ko`, Public, README/.gitignore 없이.
+2. 이 폴더에서:
+   ```bash
+   git init -b main
+   git add -A && git commit -m "카메라 번역 PWA"
+   git remote add origin https://github.com/<아이디>/cam-translate-ko.git
+   git push -u origin main
+   ```
+3. 저장소 **Settings → Pages → Source: Deploy from a branch → Branch: `main` / `(root)` → Save**.
+4. 1~2분 뒤 `https://<아이디>.github.io/cam-translate-ko/` 가 열립니다. (HTTPS라 카메라 동작)
 
 ## 수정 후 배포할 때
 

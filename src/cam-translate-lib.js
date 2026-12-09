@@ -569,6 +569,7 @@ export async function translateFree(text, options) {
   for (let i = 0; i < chunks.length; i += 1) {
     let result = null;
     let lastError = null;
+    const errors = [];
     for (let j = 0; j < order.length; j += 1) {
       const endpoint = order[j];
       try {
@@ -587,13 +588,18 @@ export async function translateFree(text, options) {
         break;
       } catch (err) {
         lastError = err;
+        errors.push(err);
         // 한도 초과/네트워크 오류면 다음 엔드포인트로 넘어갑니다.
       }
     }
     if (!result) {
-      throw lastError instanceof CamError
+      // 예비 경로의 500 보다 "무료 한도 소진/요청 과다" 쪽이 사용자에게 유용합니다.
+      const preferred = errors.find(function (err) {
+        return err instanceof CamError && (err.code === 'TRANSLATE_QUOTA' || err.code === 'HTTP_429');
+      });
+      throw preferred || (lastError instanceof CamError
         ? lastError
-        : new CamError('TRANSLATE_FAILED', '번역에 실패했습니다.', lastError);
+        : new CamError('TRANSLATE_FAILED', '번역에 실패했습니다.', lastError));
     }
     if (result.warning) warnings.push(result.warning);
     translated.push(result.text);
@@ -718,8 +724,8 @@ function pickFields(obj) {
   }
   return {
     english: english,
-    korean: korean || english,
-    translation: korean || english,
+    korean: korean,
+    translation: korean,
   };
 }
 
