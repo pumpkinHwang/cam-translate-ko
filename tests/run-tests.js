@@ -344,6 +344,19 @@ test('recognizeWithVision: 429 는 CamError(HTTP_429)', async () => {
   equal(code, 'HTTP_429');
 });
 
+test('recognizeWithVision: 네트워크 실패는 CamError(VISION_NETWORK)', async () => {
+  const fetchImpl = async () => {
+    throw new TypeError('Failed to fetch');
+  };
+  let code = '';
+  try {
+    await recognizeWithVision({ provider: 'openai', apiKey: 'k', image: DATA_URL, fetchImpl });
+  } catch (err) {
+    code = err.code;
+  }
+  equal(code, 'VISION_NETWORK');
+});
+
 test('extractProviderText: Gemini 안전 차단은 CamError(VISION_BLOCKED)', () => {
   let code = '';
   try {
@@ -429,6 +442,19 @@ test('translateFree: 두 경로 모두 실패하면 한도/과다 오류를 우�
     code = err.code;
   }
   equal(code, 'HTTP_429');
+});
+
+test('translateFree: 네트워크 실패는 CamError(TRANSLATE_NETWORK)', async () => {
+  const fetchImpl = async () => {
+    throw new TypeError('Failed to fetch');
+  };
+  let code = '';
+  try {
+    await translateFree('Hello', { fetchImpl });
+  } catch (err) {
+    code = err.code;
+  }
+  equal(code, 'TRANSLATE_NETWORK');
 });
 
 test('translateFree: 빈 문자열은 요청 없이 빈 결과', async () => {

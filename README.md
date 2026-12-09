@@ -156,6 +156,8 @@ CamTranslate.parseVisionJson(raw); // { english: 'Exit', korean: '출구', trans
 | `OCR_EMPTY` | 글자를 찾지 못함(앱 자체 코드) |
 | `VISION_PARSE` | AI 응답이 JSON이 아님 |
 | `VISION_BLOCKED` | 제공자가 이미지를 거부(안전 필터) |
+| `VISION_NETWORK` / `VISION_TIMEOUT` | AI 서버 연결 실패 / 응답 지연 |
+| `TRANSLATE_NETWORK` | 번역 API 연결 실패 |
 | `NO_IMAGE` / `BAD_IMAGE` / `NO_CANVAS` | 입력 이미지 문제 |
 
 ## 개인정보와 보안
@@ -176,7 +178,7 @@ cam-translate-ko/
 ├── icon-192.png / icon-512.png / icon-maskable-512.png
 ├── tests/
 │   ├── index.html           # 브라우저에서 여는 테스트 결과 페이지
-│   └── run-tests.js         # 단위 테스트 37개
+│   └── run-tests.js         # 단위 테스트 39개
 ├── package.json
 └── README.md
 ```

@@ -597,9 +597,12 @@ export async function translateFree(text, options) {
       const preferred = errors.find(function (err) {
         return err instanceof CamError && (err.code === 'TRANSLATE_QUOTA' || err.code === 'HTTP_429');
       });
-      throw preferred || (lastError instanceof CamError
-        ? lastError
-        : new CamError('TRANSLATE_FAILED', '번역에 실패했습니다.', lastError));
+      if (preferred) throw preferred;
+      if (lastError instanceof CamError) throw lastError;
+      if (lastError instanceof TypeError) {
+        throw new CamError('TRANSLATE_NETWORK', '번역 서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.', String(lastError.message || lastError));
+      }
+      throw new CamError('TRANSLATE_FAILED', '번역에 실패했습니다.', lastError);
     }
     if (result.warning) warnings.push(result.warning);
     translated.push(result.text);
@@ -929,28 +932,26 @@ export async function recognizeWithVision(options) {
 
   let response;
   let timer = null;
-  if (o.timeoutMs && typeof AbortController === 'function') {
-    const controller = new AbortController();
+  const controller = o.timeoutMs && typeof AbortController === 'function' ? new AbortController() : null;
+  if (controller) {
     timer = setTimeout(function () {
       controller.abort();
     }, o.timeoutMs);
-    try {
-      response = await fetchImpl(request.url, {
-        method: 'POST',
-        headers: request.headers,
-        body: request.body,
-        signal: controller.signal,
-      });
-    } finally {
-      if (timer) clearTimeout(timer);
-    }
-  } else {
+  }
+  try {
     response = await fetchImpl(request.url, {
       method: 'POST',
       headers: request.headers,
       body: request.body,
-      signal: o.signal,
+      signal: controller ? controller.signal : o.signal,
     });
+  } catch (err) {
+    if (err && err.name === 'AbortError') {
+      throw new CamError('VISION_TIMEOUT', 'AI 응답이 너무 늦어요. 잠시 뒤 다시 시도해 주세요.');
+    }
+    throw new CamError('VISION_NETWORK', 'AI 서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.', String(err && err.message ? err.message : err));
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 
   if (!response.ok) {

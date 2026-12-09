@@ -746,6 +746,8 @@ function showResultError(error) {
     else if (error.code === 'TRANSLATE_QUOTA') extra = ' 무료 모드는 잠시 뒤나 내일 다시 되고, Vision 엔진은 한도가 넉넉합니다.';
     else if (error.code === 'OCR_EMPTY' || error.code === 'OCR_FAILED') extra = ' 글자가 잘 보이게 다시 찍거나 영역을 좁혀 보세요.';
     else if (error.code === 'TESSERACT_LOAD') extra = ' 처음 한 번은 인터넷에서 OCR 엔진을 내려받아야 해요.';
+    else if (error.code === 'VISION_NETWORK' || error.code === 'TRANSLATE_NETWORK') extra = ' 인터넷 연결을 확인하고 다시 시도해 주세요.';
+    else if (error.code === 'VISION_TIMEOUT') extra = ' 잠시 뒤 다시 시도해 주세요.';
   }
   resultError.innerHTML = '<b>번역하지 못했어요.</b> ' + escapeHtml(message) + escapeHtml(extra);
 }
