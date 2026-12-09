@@ -43,6 +43,16 @@
 - **iPhone(Safari)**: 공유 버튼 → **홈 화면에 추가**
 - 설치 후에는 주소창 없이 전체 화면으로 열립니다.
 
+### 내 컴퓨터에서 바로 켜기
+
+```bash
+cd cam-translate-ko
+python3 -m http.server 8080
+# 크롬에서 http://localhost:8080/ 열기 (localhost 는 카메라 허용)
+```
+
+휴대폰에서 보려면 GitHub Pages 같은 **HTTPS 주소**가 필요합니다. (`http://192.168.x.x` 같은 사설 주소는 카메라가 막힙니다.)
+
 ## 두 엔진 비교
 
 | | 무료 엔진 (기본) | Vision 엔진 |
