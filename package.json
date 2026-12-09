@@ -1,0 +1,26 @@
+{
+  "name": "cam-translate-ko",
+  "version": "1.0.0",
+  "description": "카메라로 영어를 읽어 한국어로 번역하는 브라우저 라이브러리 + PWA (무료 OCR / Vision AI 하이브리드)",
+  "type": "module",
+  "main": "src/cam-translate-lib.js",
+  "exports": {
+    ".": "./src/cam-translate-lib.js"
+  },
+  "files": [
+    "src/cam-translate-lib.js"
+  ],
+  "keywords": [
+    "ocr",
+    "tesseract",
+    "translate",
+    "korean",
+    "camera",
+    "pwa",
+    "vision",
+    "openai",
+    "gemini",
+    "claude"
+  ],
+  "homepage": "https://pumpkinhwang.github.io/cam-translate-ko/"
+}

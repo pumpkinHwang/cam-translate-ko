@@ -1,0 +1,19 @@
+{
+  "name": "카메라 번역",
+  "short_name": "카메라번역",
+  "description": "카메라로 영어를 비추고 원하는 부분만 골라 한국어로 번역합니다. 무료 OCR과 AI Vision 모드를 지원합니다.",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#070b10",
+  "theme_color": "#070b10",
+  "categories": ["productivity", "utilities", "education"],
+  "icons": [
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

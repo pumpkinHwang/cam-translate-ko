@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>카메라 번역 라이브러리 테스트</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; padding: 24px 18px 60px; background: #070b10; color: #e9f0f9;
+         font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif; }
+  h1 { font-size: 19px; margin: 0 0 4px; }
+  #summary { margin: 6px 0 18px; font-size: 15px; color: #93a5bc; }
+  #summary b { color: #4ade80; }
+  #summary .bad { color: #f87171; }
+  ol { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+  li { padding: 10px 12px; border-radius: 10px; background: #101924; border: 1px solid #1f2a38; font-size: 14px; }
+  li.pass::before { content: "✓ "; color: #4ade80; font-weight: 700; }
+  li.fail::before { content: "✕ "; color: #f87171; font-weight: 700; }
+  li pre { margin: 8px 0 0; white-space: pre-wrap; word-break: break-word; font-size: 12px; color: #fecaca; }
+  .time { float: right; color: #6f8096; font-size: 12px; }
+</style>
+</head>
+<body>
+<h1>카메라 번역 라이브러리 테스트</h1>
+<div id="summary">실행 중…</div>
+<ol id="list"></ol>
+<script type="module">
+import { runTests } from './run-tests.js';
+
+const summary = document.getElementById('summary');
+const list = document.getElementById('list');
+
+runTests()
+  .then((report) => {
+    summary.innerHTML =
+      '<b>' + report.passed + ' 통과</b> / ' + report.total + '개' +
+      (report.failed ? ' · <span class="bad">' + report.failed + ' 실패</span>' : ' · 모두 통과');
+    report.results.forEach((result) => {
+      const li = document.createElement('li');
+      li.className = result.ok ? 'pass' : 'fail';
+      const time = document.createElement('span');
+      time.className = 'time';
+      time.textContent = result.ms + 'ms';
+      li.textContent = result.name;
+      li.appendChild(time);
+      if (!result.ok) {
+        const pre = document.createElement('pre');
+        pre.textContent = result.error;
+        li.appendChild(pre);
+      }
+      list.appendChild(li);
+    });
+    window.__testSummary = report;
+    document.title = (report.failed ? 'FAIL ' + report.failed : 'PASS ' + report.passed) + '/' + report.total;
+  })
+  .catch((err) => {
+    summary.textContent = '테스트 실행 실패: ' + err.message;
+    window.__testSummary = { error: String(err && err.stack ? err.stack : err) };
+  });
+</script>
+</body>
+</html>

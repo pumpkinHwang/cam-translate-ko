@@ -1,0 +1,1087 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#070b10">
+<meta name="description" content="카메라로 영어를 비추고 원하는 부분만 골라 한국어로 번역하는 앱. 무료 OCR + AI Vision 모드.">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icon-192.png">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="카메라 번역">
+<title>카메라 번역 · 영어를 골라서 한국어로</title>
+<style>
+  :root {
+    --bg: #070b10;
+    --panel: #0f1620;
+    --panel-2: #141d29;
+    --line: #233043;
+    --text: #e9f0f9;
+    --muted: #93a5bc;
+    --accent: #38bdf8;
+    --accent-ink: #04121c;
+    --accent-soft: rgba(56, 189, 248, .14);
+    --danger: #f87171;
+    --ok: #4ade80;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", system-ui, sans-serif;
+    overscroll-behavior: none;
+  }
+  button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; }
+  button:disabled { opacity: .45; cursor: default; }
+  [hidden] { display: none !important; }
+  .view { position: fixed; inset: 0; display: flex; flex-direction: column; }
+
+  /* ───────────── 카메라 ───────────── */
+  #cameraView { background: #000; }
+  #video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }
+  .shade { position: absolute; left: 0; right: 0; height: 190px; pointer-events: none; }
+  .shade.top { top: 0; background: linear-gradient(180deg, rgba(0,0,0,.78), rgba(0,0,0,0)); }
+  .shade.bottom { bottom: 0; top: auto; height: 250px; background: linear-gradient(0deg, rgba(0,0,0,.88), rgba(0,0,0,0)); }
+
+  .cam-top {
+    position: relative; z-index: 2;
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 10px;
+    padding: calc(12px + env(safe-area-inset-top)) 16px 0;
+  }
+  .brand { display: flex; flex-direction: column; gap: 2px; }
+  .brand strong { font-size: 18px; letter-spacing: -.2px; }
+  .brand span { font-size: 12px; color: #c7d5e6; letter-spacing: .4px; }
+  .top-actions { display: flex; gap: 8px; }
+  .chip-btn {
+    height: 38px; padding: 0 14px; border-radius: 999px;
+    background: rgba(15, 22, 32, .72); border: 1px solid rgba(255,255,255,.14);
+    color: #e9f0f9; font-size: 14px; font-weight: 600;
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  }
+  .chip-btn.icon { width: 42px; padding: 0; font-size: 19px; }
+
+  .frame { position: absolute; inset: 16% 9% 30%; pointer-events: none; z-index: 1; }
+  .frame i { position: absolute; width: 26px; height: 26px; border: 2px solid rgba(255,255,255,.5); }
+  .frame i:nth-child(1) { top: 0; left: 0; border-right: 0; border-bottom: 0; border-radius: 8px 0 0 0; }
+  .frame i:nth-child(2) { top: 0; right: 0; border-left: 0; border-bottom: 0; border-radius: 0 8px 0 0; }
+  .frame i:nth-child(3) { bottom: 0; left: 0; border-right: 0; border-top: 0; border-radius: 0 0 0 8px; }
+  .frame i:nth-child(4) { bottom: 0; right: 0; border-left: 0; border-top: 0; border-radius: 0 0 8px 0; }
+
+  .cam-bottom {
+    position: relative; z-index: 2; margin-top: auto;
+    display: flex; flex-direction: column; align-items: center; gap: 14px;
+    padding: 0 20px calc(22px + env(safe-area-inset-bottom));
+  }
+  .badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 6px 12px; border-radius: 999px; font-size: 12.5px; color: #cfe3f5;
+    background: rgba(10, 17, 26, .72); border: 1px solid rgba(255,255,255,.12);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    max-width: 90vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .badge b { color: var(--accent); font-weight: 700; }
+  #camHint { font-size: 14px; color: #d7e4f2; text-align: center; }
+  #shutter {
+    width: 76px; height: 76px; border-radius: 50%;
+    border: 4px solid rgba(255,255,255,.92);
+    background: transparent; padding: 0;
+    display: grid; place-items: center;
+    transition: transform .12s ease;
+  }
+  #shutter:active { transform: scale(.94); }
+  #shutter span { width: 60px; height: 60px; border-radius: 50%; background: #fff; display: block; }
+  #shutter:disabled span { background: #93a5bc; }
+
+  #camError {
+    position: absolute; inset: 0; z-index: 5; display: grid; place-items: center;
+    background: rgba(4, 8, 12, .9); padding: 28px; text-align: center;
+  }
+  #camError .box { max-width: 340px; display: flex; flex-direction: column; gap: 14px; }
+  #camError h2 { margin: 0; font-size: 18px; }
+  #camError p { margin: 0; color: var(--muted); font-size: 14px; }
+
+  /* ───────────── 선택 ───────────── */
+  #selectView { background: #05080c; padding-top: env(safe-area-inset-top); }
+  .sel-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 16px; gap: 10px;
+  }
+  .sel-head .title { font-size: 15px; font-weight: 700; }
+  .sel-head .hint { font-size: 12.5px; color: var(--muted); }
+  .stage { position: relative; flex: 1; display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 4px 10px; }
+  .shot-wrap { position: relative; overflow: hidden; touch-action: none; border-radius: 6px; }
+  #shot { display: block; width: 100%; height: 100%; }
+  .sel {
+    position: absolute; left: 0; top: 0; width: 0; height: 0;
+    border: 2px solid var(--accent);
+    box-shadow: 0 0 0 200vmax rgba(0, 0, 0, .58);
+    border-radius: 4px;
+    pointer-events: none;
+  }
+  .sel::before, .sel::after {
+    content: ""; position: absolute; width: 12px; height: 12px; border-radius: 50%;
+    background: var(--accent); border: 2px solid #031019;
+  }
+  .sel::before { left: -8px; top: -8px; }
+  .sel::after { right: -8px; bottom: -8px; }
+  .sel-actions {
+    display: flex; gap: 8px; align-items: center; justify-content: center;
+    padding: 10px 16px 0; flex-wrap: wrap;
+  }
+  .sel-bottom {
+    display: flex; gap: 10px; padding: 12px 16px calc(16px + env(safe-area-inset-bottom));
+  }
+  .sel-bottom .primary { flex: 1.4; }
+  .sel-bottom .ghost { flex: 1; }
+
+  /* ───────────── 버튼 공통 ───────────── */
+  .primary, .secondary, .ghost {
+    min-height: 50px; border-radius: 12px; font-weight: 700; font-size: 15.5px;
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    padding: 0 16px; transition: filter .12s ease, transform .12s ease;
+  }
+  .primary { background: var(--accent); color: var(--accent-ink); }
+  .secondary { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); }
+  .ghost { background: rgba(20, 29, 41, .7); color: #cfdcec; border: 1px solid var(--line); }
+  .primary:active, .secondary:active, .ghost:active { transform: scale(.985); filter: brightness(1.08); }
+
+  /* ───────────── 결과 ───────────── */
+  #resultView {
+    z-index: 30; background: linear-gradient(180deg, #0a111a 0%, #070b10 100%);
+    padding-top: env(safe-area-inset-top);
+  }
+  .sheet-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 16px 6px; gap: 10px;
+  }
+  .sheet-head .title { font-size: 17px; font-weight: 800; letter-spacing: -.2px; }
+  .sheet-head .sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .sheet-close {
+    width: 40px; height: 40px; border-radius: 50%; background: var(--panel-2);
+    border: 1px solid var(--line); font-size: 17px; line-height: 1;
+  }
+  .sheet-body { flex: 1; overflow-y: auto; padding: 4px 16px calc(18px + env(safe-area-inset-bottom)); }
+  .progress { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 12px; }
+  .progress .bar { height: 5px; border-radius: 999px; background: #182231; overflow: hidden; }
+  .progress .bar i { display: block; height: 100%; width: 30%; border-radius: 999px; background: var(--accent); transition: width .25s ease; }
+  .progress.indet .bar i { animation: slide 1.15s ease-in-out infinite; }
+  @keyframes slide { 0% { margin-left: -30%; } 100% { margin-left: 100%; } }
+  .progress .txt { font-size: 13px; color: var(--muted); }
+
+  .io { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+  .io .label-row { display: flex; align-items: baseline; justify-content: space-between; margin-top: 6px; }
+  .io label { font-size: 13px; font-weight: 700; color: #b9cadf; letter-spacing: .2px; }
+  .io .meta { font-size: 12px; color: var(--muted); }
+  textarea {
+    width: 100%; min-height: 96px; resize: vertical;
+    background: #101924; color: var(--text);
+    border: 1px solid var(--line); border-radius: 12px;
+    padding: 12px 13px; font: 15.5px/1.55 inherit;
+    caret-color: var(--accent);
+  }
+  textarea:focus { outline: none; border-color: #2f6f8f; box-shadow: 0 0 0 3px rgba(56,189,248,.12); }
+  #koreanText { border-color: #24506a; background: #0e1a25; font-size: 16.5px; }
+  #englishText { color: #c8d7e8; }
+
+  .error {
+    margin: 10px 0; padding: 12px 14px; border-radius: 12px;
+    background: rgba(248, 113, 113, .1); border: 1px solid rgba(248, 113, 113, .38);
+    color: #fecaca; font-size: 14px; line-height: 1.5;
+  }
+  .error b { color: #fff; }
+  .result-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+  .result-actions .primary, .result-actions .secondary { flex: 1 1 calc(50% - 5px); }
+  .result-actions .ghost { flex: 1 1 calc(50% - 5px); min-height: 46px; font-size: 14.5px; }
+  .note { margin-top: 14px; font-size: 12px; color: #6f8096; line-height: 1.6; }
+  .note a { color: #8fb7d8; }
+
+  /* ───────────── 설정 ───────────── */
+  dialog#settings {
+    width: min(460px, calc(100% - 24px));
+    max-height: 86vh; padding: 0; border: 1px solid var(--line); border-radius: 18px;
+    background: #0d141d; color: var(--text);
+  }
+  dialog#settings::backdrop { background: rgba(2, 5, 8, .72); backdrop-filter: blur(3px); }
+  .settings-form { display: flex; flex-direction: column; max-height: 86vh; }
+  .settings-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 16px 18px 8px;
+  }
+  .settings-head h2 { margin: 0; font-size: 17px; }
+  .settings-body { overflow-y: auto; padding: 4px 18px 8px; display: flex; flex-direction: column; gap: 16px; }
+  .fieldset { display: flex; flex-direction: column; gap: 8px; }
+  .fieldset > .legend { font-size: 12.5px; font-weight: 700; color: #9fb2c8; letter-spacing: .3px; text-transform: uppercase; }
+  .engine-option {
+    display: flex; gap: 11px; align-items: flex-start;
+    padding: 12px; border-radius: 12px; border: 1px solid var(--line); background: #101924;
+  }
+  .engine-option:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+  .engine-option input { margin: 3px 0 0; accent-color: var(--accent); width: 17px; height: 17px; flex: none; }
+  .engine-option .txt { display: flex; flex-direction: column; gap: 2px; }
+  .engine-option .name { font-size: 15px; font-weight: 700; }
+  .engine-option .desc { font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+  .engine-option .tag { font-size: 11px; color: var(--accent); }
+  .key-box { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px dashed #2a3a4f; border-radius: 12px; background: #0b121a; }
+  .key-box .row { display: flex; gap: 8px; align-items: center; }
+  .key-box label { font-size: 12.5px; color: #b9cadf; font-weight: 600; }
+  input[type="password"], input[type="text"], input[type="search"], select {
+    width: 100%; height: 44px; padding: 0 12px; border-radius: 10px;
+    background: #0a1118; color: var(--text); border: 1px solid var(--line); font: 15px inherit;
+  }
+  input:focus, select:focus { outline: none; border-color: #2f6f8f; }
+  .key-box .row input { flex: 1; }
+  .mini { height: 38px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--line); background: #131d29; font-size: 12.5px; color: #cfdcec; }
+  .key-box .fine { font-size: 11.5px; color: #778aa0; line-height: 1.55; }
+  .key-box a { color: #7fc4ea; }
+  .settings-foot {
+    display: flex; gap: 10px; padding: 12px 18px calc(16px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line);
+  }
+  .settings-foot .ghost { flex: 1; }
+  .settings-foot .primary { flex: 1.3; }
+
+  /* ───────────── 토스트 ───────────── */
+  #toast {
+    position: fixed; left: 50%; bottom: calc(30px + env(safe-area-inset-bottom));
+    transform: translateX(-50%) translateY(8px);
+    z-index: 60; max-width: calc(100% - 40px);
+    padding: 11px 18px; border-radius: 999px;
+    background: rgba(233, 240, 249, .96); color: #0a1118;
+    font-size: 14px; font-weight: 700; text-align: center;
+    box-shadow: 0 8px 26px rgba(0,0,0,.4);
+    opacity: 0; pointer-events: none; transition: opacity .18s ease, transform .18s ease;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  @media (min-width: 640px) {
+    .sheet-body { max-width: 620px; width: 100%; margin: 0 auto; }
+    .settings-body { max-width: none; }
+  }
+</style>
+</head>
+<body>
+
+  <!-- ── 카메라 화면 ─────────────────────────────────────────── -->
+  <section id="cameraView" class="view">
+    <video id="video" playsinline muted autoplay></video>
+    <div class="shade top"></div>
+    <div class="shade bottom"></div>
+
+    <div class="cam-top">
+      <div class="brand">
+        <strong>카메라 번역</strong>
+        <span>CAM · EN → 한국어</span>
+      </div>
+      <div class="top-actions">
+        <button id="fileBtn" class="chip-btn" type="button">사진</button>
+        <button id="settingsBtn" class="chip-btn icon" type="button" aria-label="설정">⚙</button>
+      </div>
+    </div>
+
+    <div class="frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+
+    <div class="cam-bottom">
+      <button id="engineBadge" class="badge" type="button" aria-label="엔진 설정 열기">무료 엔진</button>
+      <div id="camHint">영어가 보이게 비추고 촬영하세요</div>
+      <button id="shutter" type="button" aria-label="촬영"><span></span></button>
+    </div>
+
+    <div id="camError" hidden>
+      <div class="box">
+        <h2>카메라를 켤 수 없어요</h2>
+        <p id="camErrorText">브라우저 설정에서 카메라 권한을 허용해 주세요.</p>
+        <button id="retryCamera" class="primary" type="button">다시 시도</button>
+        <button id="fileBtn2" class="ghost" type="button">사진으로 대신하기</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── 영역 선택 화면 ──────────────────────────────────────── -->
+  <section id="selectView" class="view" hidden>
+    <div class="sel-head">
+      <div>
+        <div class="title">번역할 부분을 골라 주세요</div>
+        <div class="hint">손가락으로 드래그 · 그냥 번역하면 화면 전체</div>
+      </div>
+      <button id="retakeTop" class="chip-btn" type="button">다시 비추기</button>
+    </div>
+    <div class="stage" id="stage">
+      <div class="shot-wrap" id="shotWrap">
+        <canvas id="shot"></canvas>
+        <div id="selBox" class="sel" hidden></div>
+      </div>
+    </div>
+    <div class="sel-actions">
+      <button id="selClear" class="ghost" type="button" style="min-height:38px;font-size:13px;padding:0 14px" disabled>선택 해제</button>
+    </div>
+    <div class="sel-bottom">
+      <button id="translateFull" class="ghost" type="button">전체 번역</button>
+      <button id="translateBtn" class="primary" type="button">선택 영역 번역</button>
+    </div>
+  </section>
+
+  <!-- ── 결과 화면 ──────────────────────────────────────────── -->
+  <section id="resultView" class="view" hidden>
+    <div class="sheet-head">
+      <div>
+        <div class="title">번역 결과</div>
+        <div class="sub" id="resultSub">영어 원문과 한국어 번역</div>
+      </div>
+      <button id="closeResult" class="sheet-close" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body">
+      <div id="progress" class="progress" hidden>
+        <div class="bar"><i id="progressBar"></i></div>
+        <div class="txt" id="progressText">준비 중…</div>
+      </div>
+      <div id="resultError" class="error" hidden></div>
+
+      <div class="io">
+        <div class="label-row">
+          <label for="englishText">영어 원문</label>
+          <span class="meta" id="confidence"></span>
+        </div>
+        <textarea id="englishText" rows="4" spellcheck="false" autocapitalize="off" placeholder="인식된 영어가 여기에 표시됩니다"></textarea>
+        <div class="label-row"><label for="koreanText">한국어 번역</label><span class="meta" id="engineNote"></span></div>
+        <textarea id="koreanText" rows="5" spellcheck="false" placeholder="번역 결과가 여기에 표시됩니다"></textarea>
+      </div>
+
+      <div class="result-actions">
+        <button id="copyKo" class="primary" type="button">한글 복사</button>
+        <button id="copyEn" class="secondary" type="button">영어 복사</button>
+        <button id="retryBtn" class="ghost" type="button">다시 번역</button>
+        <button id="retakeBtn" class="ghost" type="button">다시 비추기</button>
+      </div>
+      <p class="note" id="resultFoot">
+        자동 복사는 <a href="#" id="openSettingsLink">설정</a>에서 바꿀 수 있어요. 결과 글자는 직접 고쳐서 복사해도 됩니다.
+      </p>
+    </div>
+  </section>
+
+  <!-- ── 설정 ──────────────────────────────────────────────── -->
+  <dialog id="settings">
+    <form class="settings-form" id="settingsForm" method="dialog">
+      <div class="settings-head">
+        <h2>설정</h2>
+        <button type="button" id="closeSettings" class="sheet-close" aria-label="닫기">✕</button>
+      </div>
+      <div class="settings-body">
+        <div class="fieldset">
+          <div class="legend">번역 엔진</div>
+          <label class="engine-option">
+            <input type="radio" name="engine" value="free">
+            <span class="txt">
+              <span class="name">무료 엔진 <span class="tag">기본</span></span>
+              <span class="desc">Tesseract.js로 영어를 읽고 무료 번역 API로 옮깁니다. 키 없이 바로, 하루 사용량 제한이 있어요.</span>
+            </span>
+          </label>
+          <label class="engine-option">
+            <input type="radio" name="engine" value="openai">
+            <span class="txt">
+              <span class="name">OpenAI</span>
+              <span class="desc">이미지를 AI에 보내 원문과 번역을 한 번에 받습니다. 키 필요.</span>
+            </span>
+          </label>
+          <label class="engine-option">
+            <input type="radio" name="engine" value="gemini">
+            <span class="txt">
+              <span class="name">Google Gemini</span>
+              <span class="desc">Gemini Vision으로 읽고 번역합니다. 키 필요.</span>
+            </span>
+          </label>
+          <label class="engine-option">
+            <input type="radio" name="engine" value="claude">
+            <span class="txt">
+              <span class="name">Anthropic Claude</span>
+              <span class="desc">Claude Vision으로 읽고 번역합니다. 키 필요.</span>
+            </span>
+          </label>
+        </div>
+
+        <div class="fieldset" id="keyField" hidden>
+          <div class="legend" id="keyLegend">API 키</div>
+          <div class="key-box">
+            <div class="row">
+              <input id="apiKey" type="password" autocomplete="off" spellcheck="false" placeholder="API 키를 붙여넣으세요">
+              <button id="toggleKey" class="mini" type="button">보기</button>
+            </div>
+            <div class="row">
+              <input id="modelName" type="text" list="modelList" autocomplete="off" spellcheck="false" placeholder="모델">
+              <datalist id="modelList"></datalist>
+            </div>
+            <div class="fine">
+              <a id="keyLink" href="#" target="_blank" rel="noopener">키 발급 페이지 열기</a> ·
+              키는 이 브라우저(localStorage)에만 저장되고 서버로 보내지 않습니다. 공용 기기에서는 쓰지 마세요.
+            </div>
+          </div>
+        </div>
+
+        <div class="fieldset">
+          <label class="legend" for="preprocess">무료 OCR 전처리</label>
+          <select id="preprocess">
+            <option value="auto">자동 (그레이스케일 + 명암 보정)</option>
+            <option value="binary">이진화 (흑백, 인쇄물에 좋음)</option>
+            <option value="gray">그레이스케일만</option>
+            <option value="off">끄기 (원본 그대로)</option>
+          </select>
+        </div>
+
+        <div class="fieldset">
+          <label class="legend" for="autoCopy">번역 후 자동 복사</label>
+          <select id="autoCopy">
+            <option value="off">끄기</option>
+            <option value="ko">한글 복사</option>
+            <option value="en">영어 복사</option>
+          </select>
+        </div>
+      </div>
+      <div class="settings-foot">
+        <button id="cancelSettings" class="ghost" type="button">취소</button>
+        <button id="saveSettings" class="primary" type="submit">저장</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+  <input id="fileInput" type="file" accept="image/*" hidden>
+
+<script type="module">
+import CamTranslate, { CamError, PROVIDERS } from './src/cam-translate-lib.js';
+
+const STORE_KEY = 'camtranslate.settings.v1';
+const ENGINE_LABEL = { free: '무료 엔진', openai: 'OpenAI', gemini: 'Gemini', claude: 'Claude' };
+
+const $ = (id) => document.getElementById(id);
+const video = $('video');
+const cameraView = $('cameraView');
+const selectView = $('selectView');
+const resultView = $('resultView');
+const shot = $('shot');
+const shotCtx = shot.getContext('2d');
+const shotWrap = $('shotWrap');
+const selBox = $('selBox');
+const stage = $('stage');
+const englishText = $('englishText');
+const koreanText = $('koreanText');
+const progress = $('progress');
+const progressBar = $('progressBar');
+const progressText = $('progressText');
+const resultError = $('resultError');
+const confidenceEl = $('confidence');
+const engineNote = $('engineNote');
+const engineBadge = $('engineBadge');
+const toastEl = $('toast');
+const dialog = $('settings');
+const fileInput = $('fileInput');
+
+const defaultSettings = () => ({
+  engine: 'free',
+  keys: { openai: '', gemini: '', claude: '' },
+  models: {
+    openai: PROVIDERS.openai.defaultModel,
+    gemini: PROVIDERS.gemini.defaultModel,
+    claude: PROVIDERS.claude.defaultModel,
+  },
+  preprocess: 'auto',
+  autoCopy: 'off',
+});
+
+function cloneSettings(value) {
+  return JSON.parse(JSON.stringify(value));
+}
+
+function loadSettings() {
+  const base = defaultSettings();
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (!raw) return base;
+    const saved = JSON.parse(raw);
+    const merged = Object.assign(base, saved);
+    merged.keys = Object.assign(defaultSettings().keys, saved.keys || {});
+    merged.models = Object.assign(defaultSettings().models, saved.models || {});
+    if (!['free', 'openai', 'gemini', 'claude'].includes(merged.engine)) merged.engine = 'free';
+    if (!['auto', 'binary', 'gray', 'off'].includes(merged.preprocess)) merged.preprocess = 'auto';
+    if (!['off', 'ko', 'en'].includes(merged.autoCopy)) merged.autoCopy = 'off';
+    return merged;
+  } catch (err) {
+    return base;
+  }
+}
+
+function saveSettings(next) {
+  settings = next;
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify(settings));
+  } catch (err) {
+    toast('설정을 저장하지 못했어요 (저장 공간 부족)');
+  }
+  refreshEngineUi();
+}
+
+let settings = loadSettings();
+let stream = null;
+let sel = null;             // { x, y, w, h } 0~1 비율
+let dragStart = null;
+let cropCanvas = null;
+let busy = false;
+let draft = null;           // 설정 창에서 편집 중인 복사본
+let toastTimer = null;
+
+/* ───────────────────────── 화면 전환 ───────────────────────── */
+
+function showView(name) {
+  cameraView.hidden = name !== 'camera';
+  selectView.hidden = name !== 'select';
+  resultView.hidden = name !== 'result';
+  if (name === 'select') requestAnimationFrame(layoutShot);
+}
+
+function toast(message) {
+  toastEl.textContent = message;
+  toastEl.classList.add('show');
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2400);
+}
+
+function refreshEngineUi() {
+  const engine = settings.engine;
+  if (engine === 'free') {
+    engineBadge.innerHTML = '<b>무료 엔진</b> · Tesseract.js';
+  } else {
+    const label = ENGINE_LABEL[engine];
+    const model = settings.models[engine] || PROVIDERS[engine].defaultModel;
+    const noKey = !settings.keys[engine];
+    engineBadge.innerHTML = '<b>' + label + '</b> · ' + escapeHtml(model) + (noKey ? ' · 키 필요' : '');
+  }
+  engineBadge.title = '엔진 설정';
+}
+
+function escapeHtml(text) {
+  return String(text).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+}
+
+/* ───────────────────────── 카메라 ───────────────────────── */
+
+async function startCamera() {
+  $('camError').hidden = true;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    showCameraError(
+      '이 브라우저에서는 카메라를 쓸 수 없어요. https 주소로 열거나 사진으로 대신해 주세요.'
+    );
+    return;
+  }
+  try {
+    if (stream) stream.getTracks().forEach((track) => track.stop());
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: {
+        facingMode: { ideal: 'environment' },
+        width: { ideal: 1920 },
+        height: { ideal: 1440 },
+      },
+    });
+    video.srcObject = stream;
+    await video.play();
+    $('shutter').disabled = false;
+  } catch (err) {
+    const name = err && err.name ? err.name : '';
+    let message = '브라우저 설정에서 카메라 권한을 허용해 주세요.';
+    if (name === 'NotAllowedError' || name === 'SecurityError') {
+      message = '카메라 권한이 거부됐어요. 주소창의 자물쇠 아이콘에서 카메라를 허용한 뒤 다시 시도해 주세요.';
+    } else if (name === 'NotFoundError' || name === 'OverconstrainedError') {
+      message = '사용할 수 있는 카메라를 찾지 못했어요. 사진으로 대신해 주세요.';
+    } else if (name === 'NotReadableError') {
+      message = '다른 앱이 카메라를 쓰고 있어요. 그 앱을 닫고 다시 시도해 주세요.';
+    }
+    showCameraError(message);
+  }
+}
+
+function showCameraError(message) {
+  $('camErrorText').textContent = message;
+  $('camError').hidden = false;
+}
+
+function capture() {
+  const w = video.videoWidth;
+  const h = video.videoHeight;
+  if (!w || !h) {
+    toast('카메라가 아직 준비되지 않았어요');
+    return;
+  }
+  shot.width = w;
+  shot.height = h;
+  shotCtx.drawImage(video, 0, 0, w, h);
+  clearSelection();
+  showView('select');
+  requestAnimationFrame(layoutShot);
+}
+
+async function retake() {
+  showView('camera');
+  sel = null;
+  renderSelection();
+  if (!stream || !stream.active) {
+    await startCamera();
+  } else {
+    video.play().catch(() => {});
+  }
+}
+
+/* ───────────────────────── 영역 선택 ───────────────────────── */
+
+function layoutShot() {
+  if (!shot.width || selectView.hidden) return;
+  const rect = stage.getBoundingClientRect();
+  const padding = 20;
+  const availableW = Math.max(80, rect.width - padding);
+  const availableH = Math.max(80, rect.height - padding);
+  const scale = Math.min(availableW / shot.width, availableH / shot.height);
+  shotWrap.style.width = Math.round(shot.width * scale) + 'px';
+  shotWrap.style.height = Math.round(shot.height * scale) + 'px';
+}
+
+function pointInShot(event) {
+  const rect = shotWrap.getBoundingClientRect();
+  return {
+    x: Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width)),
+    y: Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height)),
+  };
+}
+
+function onPointerDown(event) {
+  if (event.button !== undefined && event.button !== 0) return;
+  if (busy) return;
+  event.preventDefault();
+  shotWrap.setPointerCapture(event.pointerId);
+  dragStart = pointInShot(event);
+  sel = { x: dragStart.x, y: dragStart.y, w: 0, h: 0 };
+  renderSelection();
+}
+
+function onPointerMove(event) {
+  if (!dragStart) return;
+  event.preventDefault();
+  const p = pointInShot(event);
+  sel = {
+    x: Math.min(p.x, dragStart.x),
+    y: Math.min(p.y, dragStart.y),
+    w: Math.abs(p.x - dragStart.x),
+    h: Math.abs(p.y - dragStart.y),
+  };
+  renderSelection();
+}
+
+function onPointerUp(event) {
+  if (!dragStart) return;
+  dragStart = null;
+  if (!sel || sel.w < 0.02 || sel.h < 0.02) {
+    sel = null;
+  }
+  renderSelection();
+}
+
+function renderSelection() {
+  const has = sel && sel.w >= 0.02 && sel.h >= 0.02;
+  selBox.hidden = !has;
+  if (has) {
+    selBox.style.left = sel.x * 100 + '%';
+    selBox.style.top = sel.y * 100 + '%';
+    selBox.style.width = sel.w * 100 + '%';
+    selBox.style.height = sel.h * 100 + '%';
+  }
+  $('selClear').disabled = !has;
+  $('translateBtn').disabled = !has || busy;
+}
+
+function clearSelection() {
+  sel = null;
+  dragStart = null;
+  renderSelection();
+}
+
+shotWrap.addEventListener('pointerdown', onPointerDown);
+shotWrap.addEventListener('pointermove', onPointerMove);
+shotWrap.addEventListener('pointerup', onPointerUp);
+shotWrap.addEventListener('pointercancel', onPointerUp);
+window.addEventListener('resize', () => layoutShot());
+window.addEventListener('orientationchange', () => setTimeout(layoutShot, 300));
+
+/* ───────────────────────── 번역 실행 ───────────────────────── */
+
+function getSelectionPixels() {
+  if (!sel || sel.w < 0.02 || sel.h < 0.02) return null;
+  return { x: sel.x * shot.width, y: sel.y * shot.height, w: sel.w * shot.width, h: sel.h * shot.height };
+}
+
+function setProgress(value, text) {
+  progress.hidden = false;
+  if (value === null || value === undefined) {
+    progress.classList.add('indet');
+    progressBar.style.width = '30%';
+  } else {
+    progress.classList.remove('indet');
+    progressBar.style.width = Math.max(3, Math.min(100, value * 100)) + '%';
+  }
+  if (text) progressText.textContent = text;
+}
+
+function hideProgress() {
+  progress.hidden = true;
+  progress.classList.remove('indet');
+}
+
+function showResultError(error) {
+  hideProgress();
+  resultError.hidden = false;
+  const message = error && error.message ? error.message : '알 수 없는 오류가 발생했어요.';
+  let extra = '';
+  if (error instanceof CamError) {
+    if (error.code === 'NO_API_KEY') extra = ' 설정(⚙)에서 API 키를 입력해 주세요.';
+    else if (error.code === 'TRANSLATE_QUOTA') extra = ' 무료 모드는 잠시 뒤나 내일 다시 되고, Vision 엔진은 한도가 넉넉합니다.';
+    else if (error.code === 'OCR_EMPTY' || error.code === 'OCR_FAILED') extra = ' 글자가 잘 보이게 다시 찍거나 영역을 좁혀 보세요.';
+    else if (error.code === 'TESSERACT_LOAD') extra = ' 처음 한 번은 인터넷에서 OCR 엔진을 내려받아야 해요.';
+  }
+  resultError.innerHTML = '<b>번역하지 못했어요.</b> ' + escapeHtml(message) + escapeHtml(extra);
+}
+
+async function translate() {
+  if (busy) return;
+  if (!shot.width) return;
+  try {
+    cropCanvas = CamTranslate.cropImage(shot, getSelectionPixels(), { minWidth: 1000, maxScale: 2.2 });
+  } catch (err) {
+    toast(err.message || '이미지를 자르지 못했어요');
+    return;
+  }
+
+  englishText.value = '';
+  koreanText.value = '';
+  confidenceEl.textContent = '';
+  engineNote.textContent = '';
+  resultError.hidden = true;
+  progress.hidden = true;
+  $('resultSub').textContent = sel ? '선택한 영역' : '화면 전체';
+  showView('result');
+
+  busy = true;
+  setBusy(true);
+  try {
+    if (settings.engine === 'free') await runFree();
+    else await runVision(settings.engine);
+  } catch (error) {
+    showResultError(error);
+    if (error && (error.code === 'NO_API_KEY' || error.code === 'HTTP_401' || error.code === 'HTTP_403')) {
+      openSettings(settings.engine);
+    }
+  } finally {
+    busy = false;
+    setBusy(false);
+  }
+}
+
+function setBusy(state) {
+  $('translateBtn').disabled = state || !(sel && sel.w >= 0.02);
+  $('translateFull').disabled = state;
+  $('retryBtn').disabled = state;
+  $('copyKo').disabled = state;
+  $('copyEn').disabled = state;
+}
+
+async function runFree() {
+  const prepared = settings.preprocess === 'off'
+    ? cropCanvas
+    : CamTranslate.preprocessCanvas(cropCanvas, { mode: settings.preprocess });
+
+  setProgress(0.06, '영어 글자를 읽는 중…');
+  const ocr = await CamTranslate.recognizeFree(prepared, {
+    lang: 'eng',
+    onProgress: (p) => {
+      if (p.status === 'recognizing text') {
+        setProgress(0.08 + p.progress * 0.57, '영어 글자를 읽는 중… ' + Math.round(p.progress * 100) + '%');
+      } else if (p.status) {
+        setProgress(null, koreanStatus(p.status));
+      }
+    },
+  });
+
+  englishText.value = ocr.text;
+  confidenceEl.textContent = ocr.confidence ? '정확도 ' + Math.round(ocr.confidence) + '%' : '';
+  if (!ocr.text.trim()) {
+    throw new CamError('OCR_EMPTY', '글자를 찾지 못했어요. 더 가까이 비추거나 번역할 부분을 다시 잡아 주세요.');
+  }
+
+  setProgress(0.72, '한국어로 번역하는 중…');
+  const translated = await CamTranslate.translateFree(ocr.text, {
+    from: 'en',
+    to: 'ko',
+    onProgress: (p) => setProgress(0.72 + 0.24 * (p.done / p.total), '한국어로 번역하는 중… ' + p.done + '/' + p.total),
+  });
+
+  koreanText.value = translated.translated;
+  hideProgress();
+  engineNote.textContent = translated.provider === 'google' ? 'Google 번역(비공식)' : 'MyMemory 번역';
+  finishSuccess('ko');
+}
+
+function koreanStatus(status) {
+  const map = {
+    'loading tesseract core': 'OCR 엔진 불러오는 중…',
+    'initializing tesseract': 'OCR 엔진 준비 중…',
+    'loading language traineddata': '영어 데이터 내려받는 중…',
+    'initializing api': 'OCR 준비 중…',
+  };
+  return map[status] || '글자를 읽는 중…';
+}
+
+async function runVision(engine) {
+  const apiKey = settings.keys[engine];
+  if (!apiKey) {
+    throw new CamError('NO_API_KEY', ENGINE_LABEL[engine] + ' API 키가 필요해요.');
+  }
+  const config = PROVIDERS[engine];
+  const model = settings.models[engine] || config.defaultModel;
+  const image = CamTranslate.toDataUrl(CamTranslate.resizeImage(cropCanvas, 1536), {
+    type: 'image/jpeg',
+    quality: 0.9,
+  });
+
+  setProgress(0.35, ENGINE_LABEL[engine] + '가 이미지를 읽는 중…');
+  const result = await CamTranslate.recognizeWithVision({
+    provider: engine,
+    apiKey,
+    model,
+    image,
+    targetLang: 'ko',
+    timeoutMs: 60000,
+  });
+
+  englishText.value = result.english;
+  koreanText.value = result.korean;
+  if (result.usage) {
+    const total = result.usage.total_tokens || result.usage.totalTokenCount;
+    if (total) confidenceEl.textContent = total + ' 토큰 사용';
+  }
+  hideProgress();
+  engineNote.textContent = config.label + ' · ' + result.model;
+  if (!result.english.trim() && !result.korean.trim()) {
+    throw new CamError('OCR_EMPTY', '이미지에서 글자를 찾지 못했어요.');
+  }
+  finishSuccess('ko', true);
+}
+
+function finishSuccess(target, translatedOnly) {
+  if (translatedOnly !== true && !koreanText.value.trim()) return;
+  const auto = settings.autoCopy;
+  if (auto === 'ko' && koreanText.value.trim()) {
+    CamTranslate.copyToClipboard(koreanText.value).then((ok) => toast(ok ? '한글을 복사했어요' : '복사하지 못했어요'));
+  } else if (auto === 'en' && englishText.value.trim()) {
+    CamTranslate.copyToClipboard(englishText.value).then((ok) => toast(ok ? '영어를 복사했어요' : '복사하지 못했어요'));
+  }
+}
+
+async function retryTranslate() {
+  if (!cropCanvas || busy) return;
+  resultError.hidden = true;
+  busy = true;
+  setBusy(true);
+  try {
+    if (settings.engine === 'free') await runFree();
+    else await runVision(settings.engine);
+  } catch (error) {
+    showResultError(error);
+  } finally {
+    busy = false;
+    setBusy(false);
+  }
+}
+
+/* ───────────────────────── 복사 ───────────────────────── */
+
+async function copyField(field, label) {
+  const value = field.value.trim();
+  if (!value) {
+    toast('복사할 글자가 없어요');
+    return;
+  }
+  const ok = await CamTranslate.copyToClipboard(value);
+  toast(ok ? label + '을 복사했어요' : '복사하지 못했어요. 길게 눌러 직접 복사해 주세요.');
+}
+
+/* ───────────────────────── 사진 선택 ───────────────────────── */
+
+function pickFile() {
+  fileInput.value = '';
+  fileInput.click();
+}
+
+fileInput.addEventListener('change', async () => {
+  const file = fileInput.files && fileInput.files[0];
+  if (!file) return;
+  const url = URL.createObjectURL(file);
+  try {
+    const image = await new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('이미지를 열지 못했어요'));
+      img.src = url;
+    });
+    const maxSide = 2400;
+    const scale = Math.min(1, maxSide / Math.max(image.naturalWidth, image.naturalHeight));
+    shot.width = Math.round(image.naturalWidth * scale);
+    shot.height = Math.round(image.naturalHeight * scale);
+    shotCtx.drawImage(image, 0, 0, shot.width, shot.height);
+    clearSelection();
+    showView('select');
+    requestAnimationFrame(layoutShot);
+  } catch (err) {
+    toast(err.message || '이미지를 열지 못했어요');
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+});
+
+/* ───────────────────────── 설정 ───────────────────────── */
+
+function openSettings(focusEngine) {
+  draft = cloneSettings(settings);
+  if (focusEngine && PROVIDERS[focusEngine]) draft.engine = focusEngine;
+  renderSettings();
+  if (typeof dialog.showModal === 'function') {
+    if (!dialog.open) dialog.showModal();
+  } else {
+    dialog.setAttribute('open', '');
+  }
+}
+
+function closeSettingsDialog() {
+  if (typeof dialog.close === 'function' && dialog.open) dialog.close();
+  else dialog.removeAttribute('open');
+}
+
+function renderSettings() {
+  const radios = document.querySelectorAll('input[name="engine"]');
+  radios.forEach((radio) => {
+    radio.checked = radio.value === draft.engine;
+  });
+  const engine = draft.engine;
+  const field = $('keyField');
+  if (engine === 'free') {
+    field.hidden = true;
+  } else {
+    field.hidden = false;
+    const config = PROVIDERS[engine];
+    $('keyLegend').textContent = config.label + ' API 키';
+    $('apiKey').value = draft.keys[engine] || '';
+    $('apiKey').placeholder = config.keyHint;
+    $('modelName').value = draft.models[engine] || config.defaultModel;
+    $('modelList').innerHTML = config.models
+      .map((model) => '<option value="' + escapeHtml(model) + '"></option>')
+      .join('');
+    $('keyLink').href = config.keyUrl;
+    $('apiKey').type = 'password';
+    $('toggleKey').textContent = '보기';
+  }
+  $('preprocess').value = draft.preprocess;
+  $('autoCopy').value = draft.autoCopy;
+}
+
+function storeCurrentEngineInputs() {
+  if (draft.engine === 'free') return;
+  draft.keys[draft.engine] = $('apiKey').value.trim();
+  const model = $('modelName').value.trim();
+  draft.models[draft.engine] = model || PROVIDERS[draft.engine].defaultModel;
+}
+
+document.querySelectorAll('input[name="engine"]').forEach((radio) => {
+  radio.addEventListener('change', () => {
+    if (!radio.checked) return;
+    storeCurrentEngineInputs();
+    draft.engine = radio.value;
+    renderSettings();
+  });
+});
+
+$('apiKey').addEventListener('input', () => {
+  if (draft && draft.engine !== 'free') draft.keys[draft.engine] = $('apiKey').value.trim();
+});
+
+$('modelName').addEventListener('input', () => {
+  if (draft && draft.engine !== 'free') draft.models[draft.engine] = $('modelName').value.trim();
+});
+
+$('toggleKey').addEventListener('click', () => {
+  const input = $('apiKey');
+  const show = input.type === 'password';
+  input.type = show ? 'text' : 'password';
+  $('toggleKey').textContent = show ? '가리기' : '보기';
+});
+
+$('settingsForm').addEventListener('submit', (event) => {
+  event.preventDefault();
+  if (!draft) return;
+  storeCurrentEngineInputs();
+  draft.preprocess = $('preprocess').value;
+  draft.autoCopy = $('autoCopy').value;
+  saveSettings(draft);
+  closeSettingsDialog();
+  const engine = settings.engine;
+  if (engine !== 'free' && !settings.keys[engine]) {
+    toast(ENGINE_LABEL[engine] + ' 키가 비어 있어요');
+  } else {
+    toast('설정을 저장했어요');
+  }
+});
+
+$('closeSettings').addEventListener('click', closeSettingsDialog);
+$('cancelSettings').addEventListener('click', closeSettingsDialog);
+
+/* ───────────────────────── 이벤트 연결 ───────────────────────── */
+
+$('shutter').addEventListener('click', capture);
+$('fileBtn').addEventListener('click', pickFile);
+$('fileBtn2').addEventListener('click', pickFile);
+$('retryCamera').addEventListener('click', startCamera);
+$('retakeTop').addEventListener('click', retake);
+$('retakeBtn').addEventListener('click', retake);
+$('translateBtn').addEventListener('click', translate);
+$('translateFull').addEventListener('click', () => {
+  clearSelection();
+  translate();
+});
+$('selClear').addEventListener('click', clearSelection);
+$('closeResult').addEventListener('click', () => showView('select'));
+$('retryBtn').addEventListener('click', retryTranslate);
+$('copyKo').addEventListener('click', () => copyField(koreanText, '한글'));
+$('copyEn').addEventListener('click', () => copyField(englishText, '영어'));
+$('settingsBtn').addEventListener('click', () => openSettings());
+$('engineBadge').addEventListener('click', () => openSettings(settings.engine === 'free' ? null : settings.engine));
+$('openSettingsLink').addEventListener('click', (event) => {
+  event.preventDefault();
+  openSettings();
+});
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && !cameraView.hidden && (!stream || !stream.active)) {
+    startCamera();
+  }
+});
+
+/* ───────────────────────── 시작 ───────────────────────── */
+
+refreshEngineUi();
+renderSelection();
+startCamera();
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
+</script>
+</body>
+</html>
